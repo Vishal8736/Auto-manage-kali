@@ -1,0 +1,66 @@
+import os
+import subprocess
+import platform
+import datetime
+import sys
+
+class ManageKali:
+    def __init__(self):
+        self.os_type = self.detect_os()
+        self.log_file = f"managekali_report_{datetime.date.today()}.txt"
+
+    def detect_os(self):
+        # OS Detection Logic
+        if os.path.exists("/data/data/com.termux/files/usr/bin/pkg"):
+            return "termux"
+        elif platform.system() == "Darwin":
+            return "macos"
+        else:
+            return "linux" # Kali or other Debian based
+
+    def run_command(self, cmd, desc):
+        print(f"[+] {desc}...")
+        try:
+            # 'nice' command system load kam rakhta hai
+            prefix = "nice -n 19 " if self.os_type != "termux" else ""
+            result = subprocess.run(f"{prefix}{cmd}", shell=True, capture_output=True, text=True)
+            return result.stdout
+        except Exception as e:
+            return f"Error: {str(e)}"
+
+    def setup_persistence(self):
+        # Auto-run feature: Script ko daily schedule pe dalna
+        script_path = os.path.abspath(sys.argv[0])
+        cron_cmd = f"0 2 * * * /usr/bin/python3 {script_path}" # Roz raat 2 baje
+        
+        # Check if already in crontab
+        check_cron = subprocess.run("crontab -l", shell=True, capture_output=True, text=True).stdout
+        if script_path not in check_cron:
+            os.system(f'(crontab -l 2>/dev/null; echo "{cron_cmd}") | crontab -')
+            print("[!] Auto-run enabled: Ye script ab roz apne aap chalega.")
+
+    def maintenance(self):
+        report = f"--- ManageKali Report ({self.os_type.upper()}) | {datetime.datetime.now()} ---\n"
+        
+        if self.os_type == "termux":
+            update_cmd = "pkg update -y && pkg upgrade -y"
+        elif self.os_type == "macos":
+            update_cmd = "brew update && brew upgrade"
+        else: # Kali/Linux
+            update_cmd = "sudo apt-get update && sudo apt-get dist-upgrade -y && sudo apt-get autoremove -y"
+
+        update_log = self.run_command(update_cmd, f"Updating {self.os_type}")
+        report += f"\n[Update Log]:\n{update_log}"
+        
+        # Disk Check
+        disk = self.run_command("df -h", "Checking Disk Space")
+        report += f"\n[Disk Status]:\n{disk}"
+        
+        with open(self.log_file, "w") as f:
+            f.write(report)
+        print(f"Done! Report: {self.log_file}")
+
+if __name__ == "__main__":
+    tool = ManageKali()
+    tool.setup_persistence() # Pehli baar run hote hi khud ko schedule kar lega
+    tool.maintenance()
